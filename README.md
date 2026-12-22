@@ -2,6 +2,7 @@
 
 **Track:** 2026 Bittensor Global Hackathon — Track 2: Developer Tools & Infrastructure  
 **Live Web Workbench:** https://zheniaterehanew-ui.github.io/taoscope/  
+**Demo Video (HD Walkthrough):** https://youtu.be/R_-6f5Pd6xo  
 **License:** MIT (`LICENSE`)
 
 ![TaoScope Live dTAO Subnets Explorer](demo/taoscope_explorer.png)
