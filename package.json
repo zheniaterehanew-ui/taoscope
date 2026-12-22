@@ -1,0 +1,32 @@
+{
+  "name": "taoscope",
+  "version": "1.0.0",
+  "description": "Zero-dependency Bittensor dTAO SCALE telemetry explorer, live on-chain swap simulator, Yuma Consensus debugger, and developer CLI.",
+  "type": "module",
+  "bin": {
+    "taoscope": "./bin/taoscope.mjs"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build:cli": "tsc -p tsconfig.cli.json",
+    "build": "npm run build:cli && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "cli": "node bin/taoscope.mjs"
+  },
+  "keywords": [
+    "bittensor",
+    "subtensor",
+    "dtao",
+    "yuma-consensus",
+    "scale-codec",
+    "developer-tools",
+    "web3"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.1.1"
+  }
+}

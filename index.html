@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaoScope — Zero-Dependency Bittensor dTAO Telemetry & Yuma Consensus Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Telemetry Bar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark">τ</div>
+          <div>
+            <div class="brand-title">TAOSCOPE <span class="badge-zero">ZERO-DEP SCALE</span></div>
+            <div class="brand-sub">Bittensor dTAO Telemetry · On-Chain Swap Simulator · Yuma Consensus Debugger</div>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="seg-control" id="networkSwitch" role="group" aria-label="Bittensor Network">
+            <button type="button" class="seg-btn active" data-network="finney">Finney Mainnet</button>
+            <button type="button" class="seg-btn" data-network="testnet">Testnet</button>
+          </div>
+          <button type="button" class="btn btn-primary" id="refreshBtn">↻ Sync Live RPC</button>
+        </div>
+      </div>
+
+      <!-- Live Chain Status Ribbon -->
+      <div class="telemetry-ribbon" id="telemetryRibbon">
+        <div class="ribbon-item">
+          <span class="dot" id="connDot"></span>
+          <span class="ribbon-label">RPC</span>
+          <strong id="rpcStatus">Connecting…</strong>
+        </div>
+        <div class="ribbon-item">
+          <span class="ribbon-label">Block</span>
+          <strong id="statBlock">—</strong>
+        </div>
+        <div class="ribbon-item">
+          <span class="ribbon-label">Runtime</span>
+          <strong id="statRuntime">—</strong>
+        </div>
+        <div class="ribbon-item">
+          <span class="ribbon-label">Live Subnets</span>
+          <strong id="statSubnets">—</strong>
+        </div>
+        <div class="ribbon-item">
+          <span class="ribbon-label">Registration Lock</span>
+          <strong id="statLockCost">—</strong>
+        </div>
+        <div class="ribbon-item">
+          <span class="ribbon-label">Next Prune</span>
+          <strong id="statPrune" class="text-amber">—</strong>
+        </div>
+        <div class="ribbon-item">
+          <span class="ribbon-label">Pool TAO Locked</span>
+          <strong id="statTaoLocked">—</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="tabs-bar">
+      <div class="tabs-inner" id="mainTabs">
+        <button type="button" class="tab-btn active" data-tab="explorer">
+          <span class="tab-idx">01</span> Live dTAO Subnets
+        </button>
+        <button type="button" class="tab-btn" data-tab="swap">
+          <span class="tab-idx">02</span> On-Chain Swap &amp; Slippage Lab
+        </button>
+        <button type="button" class="tab-btn" data-tab="yuma">
+          <span class="tab-idx">03</span> Yuma Consensus &amp; Weight-Copier Debugger
+        </button>
+        <button type="button" class="tab-btn" data-tab="cli">
+          <span class="tab-idx">04</span> Developer CLI &amp; SCALE Architecture
+        </button>
+      </div>
+    </nav>
+
+    <main class="container">
+      <!-- TAB 1: LIVE dTAO SUBNETS EXPLORER -->
+      <section class="tab-panel active" id="tab-explorer">
+        <div class="panel-header">
+          <div>
+            <h2>Live Subtensor dTAO Subnets</h2>
+            <p>Decoded directly in your browser from raw Substrate SCALE bytes (<code>subnetInfo_getAllDynamicInfo</code>) with zero backend API keys and zero Polkadot.js bundle bloat.</p>
+          </div>
+          <div class="explorer-filters">
+            <input type="search" id="subnetSearch" class="input" placeholder="Filter NetUID, name, or symbol…" />
+            <select id="subnetSort" class="select">
+              <option value="tao">Sort: TAO Reserve</option>
+              <option value="price">Sort: Spot Alpha Price</option>
+              <option value="moving">Sort: Moving Price</option>
+              <option value="volume">Sort: Subnet Volume</option>
+              <option value="netuid">Sort: NetUID</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="explorer-grid">
+          <div class="card table-card">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>SN</th>
+                    <th>Subnet / Identity</th>
+                    <th class="num">Spot Price (τ)</th>
+                    <th class="num">Moving Price</th>
+                    <th class="num">TAO Reserve</th>
+                    <th class="num">Alpha Reserve</th>
+                    <th class="num">Tempo Progress</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="subnetsTbody">
+                  <tr>
+                    <td colspan="8" class="empty-cell">Connecting to Bittensor Subtensor WebSocket RPC…</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="card inspector-card" id="subnetInspector">
+            <div class="inspector-head">
+              <span class="eyebrow">Subnet Inspector</span>
+              <span class="pill" id="inspNetuid">SN—</span>
+            </div>
+            <h3 id="inspName">Select a Subnet</h3>
+            <p id="inspDesc" class="muted">Click any row in the live dTAO table to inspect decoded SubnetIdentityV3 metadata, tempo epoch timing, reserves, and jump straight to live on-chain swap quotes.</p>
+
+            <div class="kv-grid" id="inspMetrics"></div>
+
+            <div class="inspector-links" id="inspLinks"></div>
+
+            <button type="button" class="btn btn-primary btn-block" id="inspSwapBtn">
+              Simulate On-Chain Swap on This Subnet →
+            </button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: ON-CHAIN SWAP & SLIPPAGE LAB -->
+      <section class="tab-panel" id="tab-swap">
+        <div class="panel-header">
+          <div>
+            <h2>Live On-Chain dTAO Swap &amp; Slippage Lab</h2>
+            <p>Queries Bittensor Subtensor's native <code>swap_simSwapTaoForAlpha</code> and <code>swap_simSwapAlphaForTao</code> runtime APIs directly over WebSocket and plots constant-product AMM depth curves.</p>
+          </div>
+        </div>
+
+        <div class="swap-grid">
+          <div class="card form-card">
+            <span class="eyebrow">Live Subtensor Swap Query</span>
+            <div class="field-row">
+              <label for="swapNetuid">Target Subnet (NetUID)</label>
+              <select id="swapNetuid" class="select"></select>
+            </div>
+
+            <div class="field-row">
+              <label>Direction</label>
+              <div class="seg-control full" id="swapDirSwitch">
+                <button type="button" class="seg-btn active" data-dir="tao-to-alpha">Stake: TAO → α</button>
+                <button type="button" class="seg-btn" data-dir="alpha-to-tao">Unstake: α → TAO</button>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label for="swapAmount">Trade Size (<span id="swapUnitLabel">TAO</span>)</label>
+              <div class="amount-row">
+                <input type="number" id="swapAmount" class="input" value="10" min="0.01" step="1" />
+                <div class="quick-pills" id="quickAmounts">
+                  <button type="button" data-amt="1">1</button>
+                  <button type="button" data-amt="10">10</button>
+                  <button type="button" data-amt="50">50</button>
+                  <button type="button" data-amt="250">250</button>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block" id="runSwapBtn">
+              Run Live On-Chain Swap Quote
+            </button>
+
+            <div class="swap-result-box" id="swapResultBox">
+              <div class="muted">Click "Run Live On-Chain Swap Quote" to decode a 48-byte <code>SimSwapResult</code> straight from Subtensor.</div>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="chart-head">
+              <div>
+                <span class="eyebrow">AMM Liquidity Depth &amp; Price Impact</span>
+                <h3 id="swapChartTitle">Slippage Curve Across Trade Sizes (1 – 500 τ)</h3>
+              </div>
+              <span class="pill" id="swapReserveBadge">Reserve: —</span>
+            </div>
+            <canvas id="slippageCanvas" width="760" height="320"></canvas>
+            <div class="tier-strip" id="slippageTiers"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: YUMA CONSENSUS & WEIGHT-COPIER DEBUGGER -->
+      <section class="tab-panel" id="tab-yuma">
+        <div class="panel-header">
+          <div>
+            <h2>Yuma Consensus &amp; Weight-Copier Debugger</h2>
+            <p>Stress-test Bittensor subnet hyperparameters (<code>kappa</code>, <code>liquid_alpha</code>, <code>commit_reveal_weights</code>) against adversarial weight-copiers, minority cabals, and Sybil farms before deploying on-chain.</p>
+          </div>
+          <div class="scenario-bar" id="scenarioBtns">
+            <button type="button" class="chip active" data-scenario="cabal">Colluding Cabal (42%)</button>
+            <button type="button" class="chip" data-scenario="weight-copier">Weight-Copier Attack</button>
+            <button type="button" class="chip" data-scenario="sybil">Sybil Flood</button>
+            <button type="button" class="chip" data-scenario="honest">Honest Baseline</button>
+          </div>
+        </div>
+
+        <div class="yuma-layout">
+          <!-- Controls & Matrix -->
+          <div class="card yuma-controls">
+            <span class="eyebrow">Subnet Hyperparameters</span>
+            <p id="scenarioDesc" class="muted"></p>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="kappaRange">Consensus Clipping Threshold (κ)</label>
+                <strong id="kappaVal">0.50</strong>
+              </div>
+              <input type="range" id="kappaRange" min="0.20" max="0.80" step="0.05" value="0.50" />
+              <small class="muted">Drop below 0.42 in the Cabal preset to watch the cartel break clipping.</small>
+            </div>
+
+            <div class="toggle-row">
+              <label class="toggle">
+                <input type="checkbox" id="toggleLiquidAlpha" checked />
+                <span><strong>Liquid Alpha</strong> (Adaptive EMA bond acceleration)</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="toggleCommitReveal" checked />
+                <span><strong>Commit-Reveal Weights</strong> (Anti-weight-copying)</span>
+              </label>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="alphaHighRange">Liquid Alpha High (α<sub>high</sub>)</label>
+                <strong id="alphaHighVal">0.70</strong>
+              </div>
+              <input type="range" id="alphaHighRange" min="0.20" max="0.90" step="0.05" value="0.70" />
+            </div>
+
+            <div class="divider"></div>
+            <span class="eyebrow">Validator Stake Distribution (Editable)</span>
+            <div id="validatorSliders" class="validator-sliders"></div>
+
+            <div class="divider"></div>
+            <span class="eyebrow">Generated <code>btcli</code> Hardening Commands</span>
+            <pre class="code-box" id="btcliOutput"></pre>
+            <div class="btn-row">
+              <button type="button" class="btn btn-outline" id="copyBtcliBtn">Copy btcli Commands</button>
+              <button type="button" class="btn btn-outline" id="exportAuditBtn">Export JSON Audit</button>
+            </div>
+          </div>
+
+          <!-- Results & Visualizations -->
+          <div class="yuma-results">
+            <div class="kpi-row">
+              <div class="kpi-card">
+                <span class="eyebrow">Utility Alignment</span>
+                <div class="kpi-val" id="kpiAlignment">—</div>
+                <small class="muted">Cosine fit vs ground-truth miner utility</small>
+              </div>
+              <div class="kpi-card">
+                <span class="eyebrow">Sybil / Cabal Leakage</span>
+                <div class="kpi-val" id="kpiLeakage">—</div>
+                <small class="muted">Share of emissions captured by low-utility miners</small>
+              </div>
+              <div class="kpi-card">
+                <span class="eyebrow">Weight-Copier Penalty</span>
+                <div class="kpi-val" id="kpiCopier">—</div>
+                <small class="muted">Dividend haircut relative to stake share</small>
+              </div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="chart-head">
+                <div>
+                  <span class="eyebrow">Yuma Clipping Impact</span>
+                  <h3>Pre-Clip vs Post-Clip Miner Incentives (%)</h3>
+                </div>
+                <div class="legend">
+                  <span><i class="swatch swatch-muted"></i>Pre-Clip</span>
+                  <span><i class="swatch swatch-cyan"></i>Post-Clip (Honest)</span>
+                  <span><i class="swatch swatch-red"></i>Post-Clip (Sybil/Cabal)</span>
+                </div>
+              </div>
+              <canvas id="yumaCanvas" width="760" height="270"></canvas>
+            </div>
+
+            <div class="card">
+              <span class="eyebrow">Validator Trust &amp; Dividend Breakdown</span>
+              <div class="table-wrap">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Validator</th>
+                      <th>Role</th>
+                      <th class="num">Stake Share</th>
+                      <th class="num">Trust</th>
+                      <th class="num">Clipped %</th>
+                      <th class="num">Dividend Share</th>
+                    </tr>
+                  </thead>
+                  <tbody id="valTableBody"></tbody>
+                </table>
+              </div>
+              <ul class="rec-list" id="yumaRecs"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: DEVELOPER CLI & SCALE ARCHITECTURE -->
+      <section class="tab-panel" id="tab-cli">
+        <div class="panel-header">
+          <div>
+            <h2>Developer CLI &amp; Zero-Dependency SCALE Architecture</h2>
+            <p>Use TaoScope in CI pipelines, validator monitoring scripts, or local subnet testing without installing Python <code>btcli</code> or 15 MB Polkadot.js bundles.</p>
+          </div>
+        </div>
+
+        <div class="cli-grid">
+          <div class="card">
+            <span class="eyebrow">CLI Commands (Node.js 22+)</span>
+            <h3>Run Directly Against Finney or Testnet</h3>
+            <pre class="code-box"># 1. Live RPC latency, block height, lock cost &amp; next prune subnet
+node bin/taoscope.mjs health --network finney
+
+# 2. Decode all 140+ live dTAO subnets via pure-TS SCALE codec
+node bin/taoscope.mjs subnets --network finney --top 15 --sort tao
+
+# 3. Query on-chain swap_simSwapTaoForAlpha (48-byte SimSwapResult)
+node bin/taoscope.mjs swap --netuid 1 --amount 10 --network finney
+
+# 4. Run Yuma Consensus security audit in CI/CD (--json output)
+node bin/taoscope.mjs yuma --scenario cabal --kappa 0.50 --json</pre>
+            <button type="button" class="btn btn-primary" id="copyCliBtn">Copy All CLI Examples</button>
+          </div>
+
+          <div class="card">
+            <span class="eyebrow">Why Zero-Dependency SCALE Matters</span>
+            <h3>Built for Bittensor Subnet Builders</h3>
+            <ul class="arch-list">
+              <li>
+                <strong>Direct Binary Decoding:</strong> Implements Substrate Compact integers, <code>Vec&lt;Compact&lt;u8&gt;&gt;</code>, <code>SubnetIdentityV3</code>, <code>I96F32</code> fixed-point moving prices, and 48-byte <code>SimSwapResult</code> in ~230 lines of strict TypeScript.
+              </li>
+              <li>
+                <strong>No API Keys, No Rate-Limited Wrappers:</strong> Connects straight to official Opentensor Foundation endpoints (<code>wss://entrypoint-finney.opentensor.ai:443</code> &amp; <code>wss://test.finney.opentensor.ai:443</code>).
+              </li>
+              <li>
+                <strong>Pre-Deployment Safety Net:</strong> Lets subnet owners simulate minority cabals, weight-copiers, and Sybil farms before burning hundreds of TAO on registration.
+              </li>
+              <li>
+                <strong>Dual Runtime:</strong> Identical core library powers both the browser workbench and the <code>taoscope</code> CLI with full Vitest unit coverage.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>TAOSCOPE · Open-Source Bittensor Developer Workbench (MIT License)</span>
+        <span>Built for 2026 Bittensor Global Hackathon · Track 2: Developer Tools &amp; Infrastructure</span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,248 @@
+/**
+ * Zero-dependency Substrate SCALE binary decoder tailored for Bittensor Subtensor
+ * runtime RPC structs (`DynamicInfo`, `SubnetIdentityV3`, `SimSwapResult`).
+ *
+ * Verified against frozen runtime structs in `opentensor/subtensor`:
+ * - `DynamicInfo` (`#[freeze_struct("cf677afa654c96a6")]`)
+ * - `SimSwapResult` (`#[freeze_struct("8e70f7cc0b118c6")]`)
+ */
+export const RAO_PER_TAO = 1_000_000_000;
+const I96F32_SCALE = 2 ** 32;
+const textDecoder = new TextDecoder('utf-8', { fatal: false });
+export function raoToTao(rao) {
+    if (typeof rao === 'number')
+        return rao / RAO_PER_TAO;
+    return Number(rao) / RAO_PER_TAO;
+}
+export function taoToRao(tao) {
+    if (!Number.isFinite(tao) || tao <= 0)
+        return 0n;
+    return BigInt(Math.round(tao * RAO_PER_TAO));
+}
+export class ScaleReader {
+    bytes;
+    view;
+    offset = 0;
+    constructor(input) {
+        this.bytes = input instanceof Uint8Array ? input : Uint8Array.from(input);
+        this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset, this.bytes.byteLength);
+    }
+    get remaining() {
+        return this.bytes.length - this.offset;
+    }
+    ensure(n) {
+        if (this.offset + n > this.bytes.length) {
+            throw new RangeError(`SCALE buffer underflow at offset ${this.offset}: needed ${n} bytes, only ${this.remaining} remaining`);
+        }
+    }
+    readU8() {
+        this.ensure(1);
+        return this.bytes[this.offset++];
+    }
+    readU64() {
+        this.ensure(8);
+        const val = this.view.getBigUint64(this.offset, true);
+        this.offset += 8;
+        return val;
+    }
+    readI128() {
+        this.ensure(16);
+        const lo = this.view.getBigUint64(this.offset, true);
+        const hi = this.view.getBigInt64(this.offset + 8, true);
+        this.offset += 16;
+        return (hi << 64n) | lo;
+    }
+    readI96F32() {
+        const raw = this.readI128();
+        return Number(raw) / I96F32_SCALE;
+    }
+    readCompact() {
+        const first = this.readU8();
+        const mode = first & 0x03;
+        if (mode === 0) {
+            return BigInt(first >> 2);
+        }
+        if (mode === 1) {
+            const b1 = this.readU8();
+            return BigInt(((b1 << 8) | first) >> 2);
+        }
+        if (mode === 2) {
+            const b1 = this.readU8();
+            const b2 = this.readU8();
+            const b3 = this.readU8();
+            const val = ((b3 << 24) | (b2 << 16) | (b1 << 8) | first) >>> 2;
+            return BigInt(val);
+        }
+        const byteLen = (first >> 2) + 4;
+        this.ensure(byteLen);
+        let result = 0n;
+        for (let i = 0; i < byteLen; i++) {
+            result |= BigInt(this.bytes[this.offset++]) << BigInt(i * 8);
+        }
+        return result;
+    }
+    readCompactNumber() {
+        return Number(this.readCompact());
+    }
+    readFixedHex(length) {
+        this.ensure(length);
+        let hex = '0x';
+        for (let i = 0; i < length; i++) {
+            hex += this.bytes[this.offset++].toString(16).padStart(2, '0');
+        }
+        return hex;
+    }
+    readByteVecString() {
+        const len = this.readCompactNumber();
+        this.ensure(len);
+        const slice = this.bytes.subarray(this.offset, this.offset + len);
+        this.offset += len;
+        return cleanUtf8(textDecoder.decode(slice));
+    }
+    /**
+     * Subtensor encodes `subnet_name` and `token_symbol` as `Vec<Compact<u8>>`.
+     */
+    readCompactU8VecString() {
+        const len = this.readCompactNumber();
+        const out = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            out[i] = this.readCompactNumber() & 0xff;
+        }
+        return cleanUtf8(textDecoder.decode(out));
+    }
+}
+function cleanUtf8(s) {
+    return s.replace(/\u0000/g, '').trim();
+}
+export function decodeSubnetIdentityV3(reader) {
+    return {
+        subnetName: reader.readByteVecString(),
+        githubRepo: reader.readByteVecString(),
+        subnetContact: reader.readByteVecString(),
+        subnetUrl: reader.readByteVecString(),
+        discord: reader.readByteVecString(),
+        description: reader.readByteVecString(),
+        logoUrl: reader.readByteVecString(),
+        additional: reader.readByteVecString()
+    };
+}
+export function decodeDynamicInfoStruct(reader) {
+    const netuid = reader.readCompactNumber();
+    const ownerHotkeyHex = reader.readFixedHex(32);
+    const ownerColdkeyHex = reader.readFixedHex(32);
+    const rawSubnetName = reader.readCompactU8VecString();
+    const tokenSymbol = reader.readCompactU8VecString();
+    const tempo = reader.readCompactNumber();
+    const lastStep = reader.readCompactNumber();
+    const blocksSinceLastStep = reader.readCompactNumber();
+    const emissionRao = reader.readCompact();
+    const alphaInRao = reader.readCompact();
+    const alphaOutRao = reader.readCompact();
+    const taoInRao = reader.readCompact();
+    const alphaOutEmissionRao = reader.readCompact();
+    const alphaInEmissionRao = reader.readCompact();
+    const taoInEmissionRao = reader.readCompact();
+    const pendingAlphaEmissionRao = reader.readCompact();
+    const pendingRootEmissionRao = reader.readCompact();
+    const subnetVolumeRao = reader.readCompact();
+    const networkRegisteredAt = reader.readCompactNumber();
+    const hasIdentity = reader.readU8();
+    const identity = hasIdentity === 1 ? decodeSubnetIdentityV3(reader) : null;
+    const movingPrice = reader.readI96F32();
+    const taoIn = raoToTao(taoInRao);
+    const alphaIn = raoToTao(alphaInRao);
+    const alphaOut = raoToTao(alphaOutRao);
+    const spotPriceTao = netuid === 0 ? 1 : alphaIn > 0 ? taoIn / alphaIn : 0;
+    const subnetName = identity?.subnetName || rawSubnetName || (netuid === 0 ? 'Root Network' : `Subnet ${netuid}`);
+    const tempoProgressPct = tempo > 0 ? Math.min(100, (blocksSinceLastStep / tempo) * 100) : 0;
+    return {
+        netuid,
+        ownerHotkeyHex,
+        ownerColdkeyHex,
+        subnetName,
+        tokenSymbol: tokenSymbol || (netuid === 0 ? 'τ' : `α${netuid}`),
+        tempo,
+        lastStep,
+        blocksSinceLastStep,
+        emissionRao,
+        alphaInRao,
+        alphaOutRao,
+        taoInRao,
+        alphaOutEmissionRao,
+        alphaInEmissionRao,
+        taoInEmissionRao,
+        pendingAlphaEmissionRao,
+        pendingRootEmissionRao,
+        subnetVolumeRao,
+        networkRegisteredAt,
+        identity,
+        movingPrice,
+        taoIn,
+        alphaIn,
+        alphaOut,
+        spotPriceTao,
+        taoInEmissionPerBlock: raoToTao(taoInEmissionRao),
+        alphaOutEmissionPerBlock: raoToTao(alphaOutEmissionRao),
+        subnetVolumeTao: raoToTao(subnetVolumeRao),
+        tempoProgressPct
+    };
+}
+/**
+ * Decodes `subnetInfo_getDynamicInfo(netuid)` -> `Option<DynamicInfo>`.
+ */
+export function decodeOptionDynamicInfo(bytes) {
+    const reader = new ScaleReader(bytes);
+    const present = reader.readU8();
+    if (present === 0)
+        return null;
+    return decodeDynamicInfoStruct(reader);
+}
+/**
+ * Decodes `subnetInfo_getAllDynamicInfo()` -> `Vec<Option<DynamicInfo>>`.
+ */
+export function decodeAllDynamicInfo(bytes) {
+    const reader = new ScaleReader(bytes);
+    const count = reader.readCompactNumber();
+    const subnets = [];
+    for (let i = 0; i < count; i++) {
+        const present = reader.readU8();
+        if (present === 1) {
+            subnets.push(decodeDynamicInfoStruct(reader));
+        }
+    }
+    return subnets;
+}
+/**
+ * Decodes `swap_simSwapTaoForAlpha` / `swap_simSwapAlphaForTao` -> `SimSwapResult` (48 bytes).
+ */
+export function decodeSimSwapResult(bytes) {
+    const reader = new ScaleReader(bytes);
+    const taoAmountRao = reader.readU64();
+    const alphaAmountRao = reader.readU64();
+    const taoFeeRao = reader.readU64();
+    const alphaFeeRao = reader.readU64();
+    const taoSlippageRao = reader.readU64();
+    const alphaSlippageRao = reader.readU64();
+    const taoAmount = raoToTao(taoAmountRao);
+    const alphaAmount = raoToTao(alphaAmountRao);
+    return {
+        taoAmountRao,
+        alphaAmountRao,
+        taoFeeRao,
+        alphaFeeRao,
+        taoSlippageRao,
+        alphaSlippageRao,
+        taoAmount,
+        alphaAmount,
+        taoFee: raoToTao(taoFeeRao),
+        alphaFee: raoToTao(alphaFeeRao),
+        taoSlippage: raoToTao(taoSlippageRao),
+        alphaSlippage: raoToTao(alphaSlippageRao),
+        effectivePriceTaoPerAlpha: alphaAmount > 0 ? taoAmount / alphaAmount : 0
+    };
+}
+export function shortHex(hex, head = 8, tail = 6) {
+    if (hex.length <= head + tail + 2)
+        return hex;
+    return `${hex.slice(0, head + 2)}…${hex.slice(-tail)}`;
+}
