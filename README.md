@@ -4,6 +4,12 @@
 **Live Web Workbench:** https://zheniaterehanew-ui.github.io/taoscope/  
 **License:** MIT (`LICENSE`)
 
+![TaoScope Live dTAO Subnets Explorer](demo/taoscope_explorer.png)
+
+| Live On-Chain Swap & Slippage Lab | Yuma Consensus & Weight-Copier Debugger |
+| :---: | :---: |
+| ![On-Chain Swap Lab](demo/taoscope_swap.png) | ![Yuma Consensus Debugger](demo/taoscope_yuma.png) |
+
 ---
 
 ## The Problem
